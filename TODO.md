@@ -1,0 +1,1 @@
+Make the project compatible to handle multiple repos at once if needed as future scope.
