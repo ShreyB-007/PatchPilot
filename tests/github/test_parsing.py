@@ -13,6 +13,7 @@ def load_fixture(name: str) -> dict:
     with open(FIXTURES / name, encoding="utf-8") as f:
         return json.load(f)
 
+
 def test_normal_issue_parses():
     raw = load_fixture("issue_normal.json")
     issue = issue_from_api(raw)
@@ -87,6 +88,7 @@ def test_closed_issue_has_closure_info():
     assert issue.state == "closed"
     assert issue.state_reason == "completed"
     assert issue.closed_at == datetime(2025, 11, 30, 14, 48, 28, tzinfo=timezone.utc)
+    assert issue.closed_at is not None
     assert issue.closed_at >= issue.created_at
 
 

@@ -1,12 +1,13 @@
 from patchpilot.schemas import Issue
 
 
+# Filter to detect a PR from the issues
 def is_pull_request(raw: dict) -> bool:
-    """True if this raw GitHub API item is a PR rather than an issue."""
     return "pull_request" in raw
 
+
+# Conversion function from JSON to python format
 def issue_from_api(raw: dict) -> Issue:
-    """The conversion function from JSON to python."""
     if is_pull_request(raw):
         raise ValueError(f"#{raw.get('number')} is a pull request, it should not be passed through here.")
     

@@ -2,6 +2,7 @@ from typing import Literal
 from datetime import datetime
 from pydantic import BaseModel, Field
 
+# Schema to get the issue in the desired format
 class Issue(BaseModel):
     title: str                                      # required, must be text
     html_url: str                                   # url to the issue
@@ -13,3 +14,9 @@ class Issue(BaseModel):
     author_association: str                         # evaluation metadata used for slicing results by reporter type
     body: str                                       # description of the issue
     state_reason: str | None = None                 # optional: to give us closure info on the issue
+
+
+# Schema to get multiple issues sorted based on PR filter
+class IssueFetchResult(BaseModel):
+    issues: list[Issue]
+    skipped_pull_requests: list[int] = Field(default_factory=list)
