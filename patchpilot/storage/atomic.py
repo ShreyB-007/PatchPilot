@@ -3,6 +3,7 @@ import os
 import tempfile
 from pathlib import Path
 
+# Function to write the JSON output to the disk
 def write_json_atomic(path: Path, data: object) -> None:
 
     path = Path(path)
