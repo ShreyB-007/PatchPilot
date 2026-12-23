@@ -9,6 +9,7 @@ from patchpilot.github.parsing import is_pull_request, issue_from_api
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
+
 def load_fixture(name: str) -> dict:
     with open(FIXTURES / name, encoding="utf-8") as f:
         return json.load(f)

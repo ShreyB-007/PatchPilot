@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from patchpilot.github.cache import TTLCache
 
+
 def test_cache_returns_none_for_missing_key():
     cache = TTLCache()
 

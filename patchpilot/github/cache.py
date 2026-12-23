@@ -2,6 +2,7 @@ from collections import OrderedDict
 
 import time
 
+
 class TTLCache:
     def __init__ (self, ttl: int | float = 300, maxsize: int = 1000):
 

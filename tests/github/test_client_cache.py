@@ -7,6 +7,7 @@ import pytest
 from patchpilot.github.client import GitHubClient
 from patchpilot.schemas import Issue
 
+
 def make_issue(number: int, title: str = "Test issue") -> Issue:
     return Issue(
         title=title,

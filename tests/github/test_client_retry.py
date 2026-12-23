@@ -9,6 +9,7 @@ from patchpilot.github.client import (
     GitHubRateLimitError
 )
 
+
 def test_calculate_backoff_uses_default_factor():
     client = GitHubClient()
 

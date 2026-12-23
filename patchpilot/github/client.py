@@ -10,8 +10,8 @@ from patchpilot.github.parsing import issue_from_api, is_pull_request
 from patchpilot.schemas import Issue, IssueFetchResult
 from patchpilot.github.cache import TTLCache
 
-# Loading the logger
 logger = logging.getLogger(__name__)
+
 
 # Defining the errors
 class GitHubError(Exception):

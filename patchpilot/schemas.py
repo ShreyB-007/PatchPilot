@@ -2,6 +2,7 @@ from typing import Literal
 from datetime import datetime
 from pydantic import BaseModel, Field
 
+
 # Schema to get the issue in the desired format
 class Issue(BaseModel):
     title: str                                      # required, must be text

@@ -13,6 +13,7 @@ from patchpilot.storage.manifest import (
     save_manifest
 )
 
+
 def make_manifest(**overrides):
 
     # A valid manifest that tests can customize

@@ -12,9 +12,11 @@ from pydantic import (
 )
 
 from patchpilot.storage.atomic import write_json_atomic
+from patchpilot.storage.errors import ManifestCorruptError
 
 MANIFEST_FILENAME = "manifest.json"
 SCHEMA_VERSION = 1
+
 
 # Customizability options on how you want to print the data on disk
 # Though it is recommended to keep the default settings
@@ -76,11 +78,6 @@ class Manifest(BaseModel):
         return self
 
 
-# Defining the error
-class ManifestCorruptError(Exception):
-    """Raised when an existing manifest cannot be read or validated."""
-
-
 # Loading of the manifest and error handling
 def load_manifest(snapshot_dir: Path) -> Manifest | None:
 
@@ -95,7 +92,6 @@ def load_manifest(snapshot_dir: Path) -> Manifest | None:
     except UnicodeDecodeError as e:
         raise ManifestCorruptError(
             f"Manifest contains invalid UTF-8: {manifest_path}. "
-            "Use --refresh to create a new snapshot."
         ) from e
 
 
@@ -105,7 +101,6 @@ def load_manifest(snapshot_dir: Path) -> Manifest | None:
     except json.JSONDecodeError as e:
         raise ManifestCorruptError(
             f"Manifest contains invalid JSON: {manifest_path}. "
-            "Use --refresh to create a new snapshot."
         ) from e
 
     try:
@@ -115,7 +110,6 @@ def load_manifest(snapshot_dir: Path) -> Manifest | None:
         raise ManifestCorruptError(
             f"Manifest is invalid or incompatible: {manifest_path}. "
             f"Validation details: {e}. "
-            "Use --refresh to create a new snapshot."
         ) from e
 
 

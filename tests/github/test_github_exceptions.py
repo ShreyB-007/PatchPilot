@@ -5,6 +5,7 @@ from patchpilot.github.client import (
     GitHubTimeoutError
 )
 
+
 def test_all_github_errors_inherit_from_github_error():
     assert issubclass(GitHubAPIError, GitHubError)
     assert issubclass(GitHubNetworkError, GitHubError)

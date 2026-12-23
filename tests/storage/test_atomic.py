@@ -3,6 +3,7 @@ import pytest
 
 from patchpilot.storage.atomic import write_json_atomic
 
+
 def test_write_json_atomic_round_trip(tmp_path):
     file_path = tmp_path / "data.json"
 
