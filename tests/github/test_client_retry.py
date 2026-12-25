@@ -10,11 +10,6 @@ from patchpilot.github.client import (
 )
 
 
-@pytest.fixture
-def client():
-    return GitHubClient(token="fake-token")
-
-
 def test_calculate_backoff_uses_default_factor(client):
     assert client._calculate_backoff(1) == 1
     assert client._calculate_backoff(2) == 2

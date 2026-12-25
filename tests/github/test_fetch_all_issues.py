@@ -3,12 +3,7 @@ from unittest.mock import Mock, patch
 import pytest
 import requests
 
-from patchpilot.github.client import GitHubClient
-
-
-@pytest.fixture
-def client():
-    return GitHubClient(token="fake-token")
+from patchpilot.github.client import GitHubAPIError
 
 
 def test_fetch_all_issues_uses_default_parameters(client):
@@ -188,3 +183,11 @@ def test_fetch_all_issues_accepts_valid_since(client):
             "per_page": 50
         }
     )
+
+
+def test_fetch_all_issues_rejects_non_list_response(client, make_page_response):
+    response = make_page_response({"number": 1})
+
+    with patch.object(client, "_make_request", return_value=response):
+        with pytest.raises(GitHubAPIError, match="unexpected JSON structure"):
+            client.fetch_all_issues("pallets", "flask")

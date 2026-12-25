@@ -4,6 +4,7 @@ import os
 import time
 from collections.abc import Iterator
 from datetime import datetime
+from typing import Any, overload
 
 import requests
 
@@ -64,11 +65,17 @@ class GitHubClient:
         if type(backoff_factor) not in (int, float):
             raise TypeError("backoff_factor must be an integer or float.")
 
+        if not math.isfinite(backoff_factor):
+            raise ValueError("backoff_factor must be finite.")
+
         if backoff_factor <= 0:
             raise ValueError("backoff_factor must be greater than 0.")
 
         if type(max_retry_after) not in (int, float):
             raise TypeError("max_retry_after must be an integer or float.")
+
+        if not math.isfinite(max_retry_after):
+            raise ValueError("max_retry_after must be finite.")
 
         if max_retry_after <= 0:
             raise ValueError("max_retry_after must be greater than 0.")
@@ -242,6 +249,48 @@ class GitHubClient:
             ) from error
 
 
+    # Decoding JSON
+    @overload
+    def _decode_json(
+        self,
+        response: requests.Response,
+        expected_type: type[dict],
+    ) -> dict[str, Any]:
+        ...
+
+    @overload
+    def _decode_json(
+        self,
+        response: requests.Response,
+        expected_type: type[list],
+    ) -> list[dict[str, Any]]:
+        ...
+
+    def _decode_json(
+        self,
+        response: requests.Response,
+        expected_type: type[dict] | type[list],
+    ) -> dict[str, Any] | list[dict[str, Any]]:
+
+        try:
+            data = response.json()
+
+        except requests.exceptions.JSONDecodeError as error:
+            raise GitHubAPIError(
+                f"GitHub returned invalid JSON. "
+                f"HTTP status: {response.status_code}, URL: {response.url}"
+            ) from error
+
+        if not isinstance(data, expected_type):
+            raise GitHubAPIError(
+                f"GitHub returned an unexpected JSON structure. "
+                f"Expected {expected_type.__name__}. "
+                f"HTTP status: {response.status_code}, URL: {response.url}"
+            )
+
+        return data
+
+    
     # Handling Network Errors
     def _make_request(self, url, params=None) -> requests.Response:
 
@@ -312,12 +361,32 @@ class GitHubClient:
 
                     time.sleep(delay)
                     continue
+
                 raise GitHubNetworkError(
                     "Unable to connect to GitHub. Check your internet connection."
                 ) from error
 
+            except requests.exceptions.RequestException as error:
+                if attempt < self.max_retries:
+                    delay = self._calculate_backoff(attempt + 1)
+
+                    logger.warning(
+                        "GitHub request failed due to a network error. "
+                        "Retrying in %s seconds. Attempt %s/%s",
+                        delay,
+                        attempt + 1,
+                        self.max_retries + 1
+                    )
+
+                    time.sleep(delay)
+                    continue
+
+                raise GitHubNetworkError(
+                    "GitHub request failed after exhausting all retry attempts."
+                ) from error
+
         raise GitHubNetworkError(
-            "GitHub request failed after exhausting all retry attempts."
+            "GitHub request could not be completed because no retry attempts were made."
         )
 
 
@@ -327,7 +396,7 @@ class GitHubClient:
             url: str,
             params: dict[str, str | int] | None,
             start_page: int
-    ) -> Iterator[tuple[int, list[dict]]]:
+    ) -> Iterator[tuple[int, list[dict[str, Any]]]]:
 
         page_number = start_page
 
@@ -335,12 +404,7 @@ class GitHubClient:
             response = self._make_request(url, params=params)
             self._handle_response(response)
 
-            raw_issues = response.json()
-
-            if not isinstance(raw_issues, list):
-                raise GitHubAPIError(
-                    "GitHub returned an invalid issue page. Expected a list."
-                )
+            raw_issues = self._decode_json(response, list)
 
             if not raw_issues:
                 break
@@ -373,7 +437,7 @@ class GitHubClient:
         response = self._make_request(url)
         self._handle_response(response)
 
-        raw_issue = response.json()
+        raw_issue = self._decode_json(response, dict)
 
         if is_pull_request(raw_issue):
             raise GitHubPullRequestError(
@@ -420,7 +484,7 @@ class GitHubClient:
         since: str | None = None,
         per_page: int = 100,
         start_page: int = 1,
-    ) -> Iterator[tuple[int, list[dict]]]:
+    ) -> Iterator[tuple[int, list[dict[str, Any]]]]:
 
         # Validate listing arguments
         self._validate_listing_args(state, sort, direction, per_page, since)
@@ -505,7 +569,7 @@ class GitHubClient:
             response = self._make_request(url, params=params)
             self._handle_response(response)
 
-            raw_issues = response.json()
+            raw_issues = self._decode_json(response, list)
 
             for raw_issue in raw_issues:
                 if is_pull_request(raw_issue):

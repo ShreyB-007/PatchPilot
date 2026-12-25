@@ -3,16 +3,10 @@ import requests
 from unittest.mock import Mock, patch
 
 from patchpilot.github.client import (
-    GitHubClient,
     GitHubAPIError,
     GitHubAuthenticationError,
     GitHubRateLimitError,
 )
-
-
-@pytest.fixture
-def client():
-    return GitHubClient(token="fake-token")
 
 
 def create_response(status_code, headers=None):
