@@ -8,6 +8,7 @@ from pathlib import Path
 from patchpilot.storage.atomic import write_json_atomic
 from patchpilot.storage.errors import SnapshotCorruptError
 
+
 logger = logging.getLogger(__name__)
 
 PAGE_FILENAME_PATTERN = re.compile(r"^page_([0-9]+)\.json$")

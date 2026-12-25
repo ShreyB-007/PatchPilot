@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from patchpilot.github.parsing import is_pull_request, issue_from_api
 
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 

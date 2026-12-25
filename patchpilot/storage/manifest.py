@@ -14,6 +14,7 @@ from pydantic import (
 from patchpilot.storage.atomic import write_json_atomic
 from patchpilot.storage.errors import ManifestCorruptError
 
+
 MANIFEST_FILENAME = "manifest.json"
 SCHEMA_VERSION = 1
 

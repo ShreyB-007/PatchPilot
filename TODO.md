@@ -1,280 +1,413 @@
-# PatchPilot Roadmap
+# PatchPilot TODO
+
+## Definition of Success
+
+PatchPilot should:
+
+- Download and persist GitHub repository issues reliably, with resumable ingestion.
+- Build a knowledge base from repository issues, documentation, and release information.
+- Use FAISS for vector storage and retrieval. FAISS is a required part of the project.
+- Load the NLBSE 2024 train/test splits and use them to build and evaluate the classification system.
+- Use an ensemble classifier to predict issue categories.
+- Retrieve relevant historical issues and supporting repository knowledge.
+- Use LangGraph to orchestrate the investigation workflow. LangGraph is a required part of the project.
+- Generate structured investigation reports grounded in retrieved evidence.
+- Validate report citations and distinguish model predictions from supporting evidence.
+- Provide a CLI for ingestion and investigation.
+- Support a local LLM for investigation and report generation.
+- Benchmark the local model against a hosted model.
+- Document the architecture, setup, evaluation, limitations, and benchmark results.
+
+---
+
+## 0. Milestones
+
+| Milestone | Status |
+|---|---|
+| GitHub API client | Complete |
+| Raw snapshot storage | Complete |
+| Resumable issue ingestion | In progress |
+| Knowledge source collection | Planned |
+| NLBSE dataset exploration and loading | Planned |
+| Retrieval index: embeddings + FAISS | Planned |
+| Ensemble classifier | Planned |
+| Classification evaluation | Planned |
+| LangGraph investigation workflow | Planned |
+| Investigation reports | Planned |
+| CLI | Planned |
+| Local LLM integration | Planned |
+| Hosted-model benchmark | Planned |
+| Documentation | Planned |
+
+---
 
 ## 1. Completed Work
 
-### GitHub Client
+### GitHub API client
 
-- [x] Implement `GitHubClient` for communicating with the GitHub REST API.
-- [x] Support authentication through a constructor-provided token or `GITHUB_TOKEN` environment variable.
-- [x] Define authentication precedence between constructor arguments and environment variables.
-- [x] Configure GitHub API request headers, including API version and authentication.
-- [x] Implement individual issue retrieval.
-- [x] Implement bulk issue retrieval with pagination.
-- [x] Support GitHub issue filters:
-  - [x] State (`open`, `closed`, `all`).
-  - [x] Labels.
-  - [x] Creator.
-  - [x] Assignee.
-  - [x] Mentioned user.
-  - [x] Sorting and direction.
-  - [x] `since` timestamp.
-  - [x] Configurable `per_page`.
-- [x] Validate supported query parameters and their input types.
-- [x] Handle timezone-aware ISO 8601 timestamps.
-- [x] Detect and skip pull requests when retrieving issues.
-- [x] Implement a custom exception hierarchy:
-  - [x] `GitHubError`.
-  - [x] `GitHubAPIError`.
-  - [x] `GitHubRateLimitError`.
-  - [x] `GitHubAuthenticationError`.
-  - [x] `GitHubPullRequestError`.
-  - [x] `GitHubNotFoundError`.
-  - [x] `GitHubNetworkError`.
-  - [x] `GitHubTimeoutError`.
-- [x] Handle HTTP 401, 403, 404, and 429 responses.
-- [x] Distinguish primary rate-limit exhaustion from secondary rate-limit responses where possible.
-- [x] Implement configurable retry attempts.
-- [x] Implement exponential backoff.
-- [x] Support numeric `Retry-After` headers.
-- [x] Enforce a configurable maximum retry delay.
-- [x] Retry appropriate server errors and secondary rate-limit responses.
-- [x] Avoid retrying requests when the primary rate limit is exhausted.
-- [x] Handle connection errors and request timeouts.
-- [x] Raise dedicated exceptions when network retries are exhausted.
-- [x] Implement in-memory TTL caching for individual issues.
-- [x] Support cache invalidation for individual issues and clearing the entire cache.
-- [x] Implement logging for retry attempts and authentication warnings.
-- [x] Add automated tests covering parsing, caching, pagination, HTTP errors, retries, and network failures.
+- [x] Implement `GitHubClient`.
+- [x] Support authentication through a supplied token or `GITHUB_TOKEN`.
+- [x] Retrieve individual issues.
+- [x] Retrieve issues in bulk.
+- [x] Support issue listing filters and pagination.
+- [x] Validate listing arguments.
+- [x] Handle pull requests separately from issues.
+- [x] Implement typed GitHub exceptions.
+- [x] Handle authentication errors, missing resources, API errors, rate limits, network failures, and timeouts.
+- [x] Retry eligible server and network failures.
+- [x] Implement TTL caching.
+- [x] Test cache expiration, LRU eviction, and invalidation.
+- [x] Implement lazy page-by-page issue retrieval.
+- [x] Support resuming pagination from a specified page.
+- [x] Validate iterator arguments eagerly.
+- [x] Test empty-page termination and invalid response structures.
+- [x] Test that already-received pages remain available when a later request fails.
 
-### GitHub Issue Parsing
+### Raw snapshot storage
 
-- [x] Convert raw GitHub API issue responses into structured `Issue` objects.
-- [x] Detect pull requests in issue API responses.
-- [x] Reject pull requests during individual issue parsing.
-- [x] Handle null issue bodies.
-- [x] Extract label names while preserving their order.
-- [x] Handle issues without labels.
-- [x] Parse creation and closure timestamps.
-- [x] Handle open issues without closure information.
-- [x] Validate issue state and structured data using Pydantic.
-- [x] Add fixture-based parsing tests.
-
-### In-Memory Cache
-
-- [x] Implement TTL-based expiration.
-- [x] Implement least-recently-used (LRU) eviction.
-- [x] Update LRU position when entries are accessed.
-- [x] Update LRU position when existing entries are overwritten.
-- [x] Remove expired entries during cache operations.
-- [x] Validate TTL input types and values.
-- [x] Add tests for expiration, deletion, clearing, validation, and eviction.
+- [x] Implement atomic JSON writes.
+- [x] Use temporary files in the destination directory before replacing the target.
+- [x] Flush and sync temporary file contents before replacement.
+- [x] Clean up temporary files after ordinary failures.
+- [x] Implement snapshot directory naming and validation.
+- [x] Implement canonical page filenames.
+- [x] Implement page read/write operations.
+- [x] Implement page listing.
+- [x] Detect corrupt snapshots and invalid page structures.
+- [x] Implement manifest models and validation.
+- [x] Revalidate manifests at the save boundary.
+- [x] Implement temporary-file cleanup.
+- [x] Implement page verification and iteration.
+- [x] Implement guarded snapshot deletion.
+- [x] Test storage failure behavior and recovery-related edge cases.
 
 ---
 
-## 2. Persistent Storage and Ingestion
+## 2. Data Collection and Ingestion
 
-### Raw Snapshot Storage
+### Stage A: Download
 
-- [ ] Create a dedicated storage module independent of `GitHubClient`.
-- [ ] Implement persistent storage of raw GitHub API responses.
-- [ ] Organize snapshots by repository.
-- [ ] Store paginated API responses separately.
-- [ ] Introduce a `manifest.json` to track snapshot metadata and ingestion progress.
-- [ ] Track completed pages and the corresponding repository.
-- [ ] Implement atomic file writes to prevent partially written snapshots.
-- [ ] Validate existing snapshots before reusing them.
-- [ ] Detect and handle corrupted snapshot files.
-- [ ] Detect incompatible snapshots when ingestion configuration changes.
-- [ ] Support resuming interrupted ingestion from the last completed page.
-- [ ] Avoid downloading pages that have already been successfully stored.
+#### Issue snapshots
 
-### Persistent Issue Storage
+- [ ] Implement the issue ingestion orchestrator.
+- [ ] Clean up orphaned temporary files before resuming ingestion.
+- [ ] Create a new in-progress manifest when no manifest exists.
+- [ ] Resume from `last_completed_page + 1` when an incomplete snapshot exists.
+- [ ] Refuse to resume when the requested repository or query parameters differ from the existing manifest.
+- [ ] Verify pages already recorded in the manifest before continuing.
+- [ ] Persist each page successfully before updating the manifest progress. **The page must be written first, then the manifest updated. Never reverse this order.**
+- [ ] Mark the manifest complete only after the iterator finishes successfully.
+- [ ] Record ingestion errors in the manifest and re-raise the original exception.
+- [ ] Ensure an error while saving failure state does not mask the original ingestion exception.
+- [ ] Implement `--refresh` as a delete-first operation.
+- [ ] Require confirmation before deleting an existing complete snapshot, with `--yes` available to bypass confirmation.
+- [ ] Handle an empty repository as a successful ingestion with zero pages.
+- [ ] Ensure a crash after a page is written but before the manifest is saved is recoverable: resume by fetching and overwriting that page, then updating the manifest.
 
-- [ ] Evaluate SQLite as the initial persistent storage solution.
-- [ ] Keep temporary in-memory caching separate from long-term issue storage.
-- [ ] Design a storage layer independent of `GitHubClient`.
-- [ ] Define database schemas for repositories, issues, and ingestion metadata.
-- [ ] Implement insertion and update/upsert operations for ingested issues.
-- [ ] Evaluate database indexing and query performance for repositories containing thousands of issues.
-- [ ] Consider database migrations and schema-version management.
+#### Additional knowledge sources
 
-### Ingestion Pipeline
+- [ ] Plan and implement documentation downloads separately from issue ingestion.
+- [ ] Plan and implement release information downloads separately from issue ingestion.
+- [ ] Consider downloading pull-request changed-file lists as an optional source, after the core sources work.
 
-- [ ] Introduce an ingestion component that coordinates GitHub API retrieval and persistent storage.
-- [ ] Keep `GitHubClient` focused on communicating with the GitHub API.
-- [ ] Implement incremental issue ingestion using GitHub's `since` parameter.
-- [ ] Track the last successful ingestion timestamp for each repository.
-- [ ] Avoid downloading unchanged issues during subsequent ingestion runs.
-- [ ] Record partial and interrupted ingestion runs.
-- [ ] Recover interrupted ingestion operations using stored snapshots and checkpoints.
-- [ ] Ensure repeated ingestion runs do not create duplicate issue records.
-- [ ] Define synchronization rules between snapshots, persistent storage, and the in-memory cache.
+**Scope boundary:** The v0.1 issue ingestion orchestrator covers issues only. A manifest with `status="complete"` means that issue ingestion is complete. It does not mean that documentation or release information has also been downloaded. Those sources will have separate, simpler download and tracking mechanisms designed when they are implemented.
 
----
+### Stage B: Build the retrieval index
 
-## 3. GitHub Client Improvements
-
-These are refinements rather than blockers for the current implementation.
-
-### Rate Limits and Retry Behaviour
-
-- [ ] Improve detection of secondary rate limits returned through HTTP 403 responses.
-- [ ] Handle `Retry-After` headers on applicable HTTP 403 responses.
-- [ ] Support HTTP-date formats in `Retry-After` headers.
-- [ ] Introduce randomized jitter into exponential backoff.
-- [ ] Expose rate-limit information, including remaining requests and reset time.
-- [ ] Consider proactive rate-limit monitoring before large ingestion operations.
-- [ ] Evaluate whether retry behaviour should be configurable through a dedicated retry policy.
-
-### Request and Response Reliability
-
-- [ ] Handle additional `requests.exceptions.RequestException` subclasses.
-- [ ] Introduce dedicated exceptions for malformed JSON responses.
-- [ ] Validate response structures before passing API data to the parsing layer.
-- [ ] Handle unexpected response types and missing fields.
-- [ ] Handle unexpected response content types.
-- [ ] Handle incomplete or inconsistent API responses.
-- [ ] Ensure malformed responses do not silently corrupt ingestion results.
-- [ ] Evaluate configurable connection and read timeouts.
-- [ ] Consider separate timeout configurations for individual requests and large ingestion operations.
-
-### Session and Resource Management
-
-- [ ] Add a `close()` method to `GitHubClient`.
-- [ ] Implement context-manager support using `__enter__()` and `__exit__()`.
-- [ ] Ensure HTTP sessions are closed reliably when operations finish or fail.
-- [ ] Evaluate session reuse across multiple ingestion operations.
-- [ ] Consider connection-pooling configuration for large-scale ingestion.
-- [ ] Evaluate thread safety when multiple workers share a `GitHubClient` instance.
-
-### Repository and Resource Validation
-
-- [ ] Implement repository verification before large ingestion operations.
-- [ ] Distinguish inaccessible repositories from nonexistent resources where possible.
-- [ ] Account for GitHub's intentional use of HTTP 404 responses for inaccessible private repositories.
-- [ ] Consider caching repository verification results.
-- [ ] Consider validating repository owner and repository names before making requests.
-- [ ] Improve error messages for invalid repository references and inaccessible resources.
-- [ ] Consider separate exceptions for repository-not-found and issue-not-found cases.
-
-### Logging and Observability
-
-- [ ] Introduce configurable logging levels.
-- [ ] Add debug logs for outgoing requests and pagination activity.
-- [ ] Record request duration and response status codes.
-- [ ] Introduce structured logging for easier debugging and monitoring.
-- [ ] Avoid logging authentication headers, tokens, or other sensitive information.
-- [ ] Consider exposing request statistics through the `GitHubClient` interface.
-- [ ] Evaluate metrics such as total requests, successful requests, failed requests, and retries.
-
-### API Efficiency and Scalability
-
-- [ ] Investigate conditional requests using ETags and `If-None-Match`.
-- [ ] Investigate conditional requests using `If-Modified-Since`.
-- [ ] Implement support for HTTP 304 Not Modified responses where applicable.
-- [ ] Evaluate GitHub API response compression.
-- [ ] Evaluate GitHub GraphQL API support for operations that benefit from retrieving multiple resources efficiently.
-- [ ] Compare REST and GraphQL approaches for large-scale issue ingestion.
-- [ ] Evaluate concurrent issue retrieval while respecting GitHub rate limits.
-- [ ] Consider configurable concurrency limits for ingestion workers.
-
-### API Client Configuration
-
-- [ ] Introduce a dedicated configuration model for `GitHubClient`.
-- [ ] Support configurable API base URLs for GitHub Enterprise.
-- [ ] Separate authentication, networking, retry, and caching configuration.
-- [ ] Document all public configuration parameters and their defaults.
+- [ ] Partition downloaded data by source and repository.
+- [ ] Clean and normalize text while preserving useful metadata.
+- [ ] Chunk documents and issue content appropriately.
+- [ ] Generate embeddings.
+- [ ] Build a FAISS index.
+- [ ] Persist the FAISS index and associated metadata.
+- [ ] Record the embedding model name and embedding dimension in an index manifest.
+- [ ] Refuse to query an index when the query-time embedding model or dimension does not match the index manifest.
+- [ ] Record the index build date and source snapshot information.
+- [ ] Make index rebuilding repeatable and deterministic where practical.
 
 ---
 
-## 4. Caching Improvements
+## 3. Dataset Exploration and Classification
 
-### Cache Implementation Refinements
+### NLBSE 2024 dataset
 
-- [ ] Evaluate a sentinel-based approach to distinguish cached `None` values from cache misses.
-- [ ] Investigate more efficient expiration cleanup strategies for larger cache capacities.
-- [ ] Consider making `TTLCache` generic using Python type variables.
-- [ ] Evaluate whether cache operations require thread synchronization.
-- [ ] Introduce cache statistics for monitoring hits, misses, evictions, and expirations.
-- [ ] Evaluate alternative cache implementations if PatchPilot eventually requires distributed execution.
+- [ ] Load the NLBSE 2024 train/test splits.
+- [ ] Use the predefined splits. Do not create synthetic data or invent a new split for the main evaluation.
+- [ ] Explore the dataset before training:
+  - [ ] Inspect class balance.
+  - [ ] Inspect text-length distributions.
+  - [ ] Investigate potential label noise.
+  - [ ] Identify template boilerplate and repetitive text.
+  - [ ] Check for duplicate or near-duplicate examples across train and test splits.
+- [ ] Document relevant dataset characteristics and any data-quality concerns.
 
-### Advanced Caching Strategies
+### Ensemble classifier
 
-- [ ] Investigate weighted caching based on approximate memory consumption rather than entry count alone.
-- [ ] Consider repository-aware cache allocation to prevent large repositories from dominating the cache.
-- [ ] Consider per-repository cache quotas or configurable allocation limits.
-- [ ] Evaluate whether different issue states should have different TTL values.
-- [ ] Consider different TTL values based on issue activity or update frequency.
-- [ ] Benchmark cache performance and memory consumption across repositories of different sizes.
-- [ ] Evaluate cache behaviour during concurrent issue updates and retrievals.
-
-### Bulk Retrieval Caching
-
-- [ ] Evaluate caching complete `IssueFetchResult` objects for repeated identical queries.
-- [ ] Design cache keys that account for repository owner, repository name, and every relevant query parameter.
-- [ ] Support caching different combinations of filters.
-- [ ] Normalize filter combinations when generating cache keys to avoid duplicate entries for logically identical queries.
-- [ ] Evaluate whether pagination settings should be part of cache identity.
-- [ ] Consider partial-page caching instead of caching the entire result.
-- [ ] Evaluate selective caching based on result size.
-- [ ] Introduce configurable bulk-retrieval caching options, such as `populate_cache=False`.
-- [ ] Ensure cache invalidation accounts for changes in previously cached filtered results.
-- [ ] Avoid polluting the frequently accessed individual-issue cache during large bulk fetches.
-
-### Cache Invalidation and Synchronization
-
-- [ ] Consider repository-level cache invalidation.
-- [ ] Consider automatic invalidation when an issue is updated through PatchPilot.
-- [ ] Consider invalidating cached issues when repository metadata changes.
-- [ ] Define synchronization rules between the in-memory cache and persistent storage.
+- [ ] Establish a baseline classifier.
+- [ ] Train the selected classifier components using the NLBSE training split.
+- [ ] Implement the ensemble prediction mechanism.
+- [ ] Keep training and test data strictly separated.
+- [ ] Evaluate the ensemble on the predefined test split.
+- [ ] Compare individual models against the ensemble.
+- [ ] Inspect class-wise performance and confusion patterns.
+- [ ] Evaluate how well the model generalizes to repositories outside the training dataset.
+- [ ] Account for potential differences between the balanced benchmark dataset and real-world repository issue distributions.
+- [ ] Keep classification confidence separate from retrieved evidence.
 
 ---
 
-## 5. Project Architecture and Multi-Repository Support
+## 4. Retrieval and Evaluation
 
-- [ ] Design the project to support multiple repositories in a single workflow.
-- [ ] Keep repository-specific ingestion state and metadata isolated.
-- [ ] Ensure cache keys, persistent storage, and ingestion checkpoints are repository-aware.
-- [ ] Define how multiple repositories will be configured and selected by users.
-- [ ] Define clear interfaces between the GitHub client, ingestion pipeline, storage layer, and downstream processing components.
-- [ ] Ensure components can be tested independently.
-- [ ] Document the overall architecture and data flow.
+### Retrieval implementation
 
----
+- [ ] Implement embedding generation and FAISS querying.
+- [ ] Retrieve relevant historical issues and supporting repository knowledge.
+- [ ] Preserve source metadata for every retrieved result.
+- [ ] Support filtering by repository, source type, and relevant metadata.
+- [ ] At query time, exclude the issue currently being investigated and exclude any information created after that issue.
+- [ ] Ensure the investigated issue cannot retrieve itself, even when it is already present in the index.
+- [ ] Ensure future issues, documents, or other knowledge cannot leak into an investigation of an older issue.
+- [ ] Use low classification confidence as a reason to broaden retrieval, not as a reason to change the predicted label automatically.
 
-## 6. Testing and Reliability
+### Retrieval evaluation
 
-### GitHub Client
-
-- [x] Add tests for retry and backoff behaviour.
-- [x] Add tests for primary rate-limit exhaustion.
-- [x] Add tests for HTTP authentication, permission, and not-found errors.
-- [x] Add tests for network errors and timeouts.
-- [x] Add tests for pagination and issue filtering.
-- [x] Add tests for TTL and LRU cache behaviour.
-- [x] Add tests for issue parsing and validation.
-
-### Remaining Tests
-
-- [ ] Add tests for secondary rate-limit handling through HTTP 403 responses.
-- [ ] Add tests for malformed JSON responses.
-- [ ] Add tests for unexpected API response structures.
-- [ ] Add tests for session cleanup and context-manager behaviour.
-- [ ] Add tests for interrupted pagination and snapshot recovery.
-- [ ] Add integration tests against a controlled GitHub test repository.
-- [ ] Introduce performance benchmarks for large repositories.
-- [ ] Evaluate property-based testing for input validation and parsing.
-- [ ] Test behaviour under concurrent requests.
-- [ ] Add end-to-end tests covering retrieval, parsing, ingestion, and persistence.
+- [ ] Evaluate retrieval relevance and ranking quality.
+- [ ] Use a temporal holdout so evaluation queries retrieve only information available at the query's point in time.
+- [ ] Prevent self-retrieval when evaluating.
+- [ ] Prevent future-information leakage during evaluation.
+- [ ] Test low-confidence retrieval expansion.
+- [ ] Test source metadata preservation and citation traceability.
+- [ ] Inspect retrieval results manually to identify irrelevant matches and ranking problems.
 
 ---
 
-## 7. Future Project-Level Improvements
+## 5. Architecture and Workflow
 
-- [ ] Evaluate Redis or another external cache if multi-process or distributed execution becomes necessary.
-- [ ] Explore scalable ingestion strategies for repositories with large issue histories.
-- [ ] Evaluate alternative persistent storage solutions if SQLite becomes a bottleneck.
-- [ ] Document installation, configuration, and usage.
-- [ ] Prepare architecture diagrams and technical documentation.
-- [ ] Add a complete demonstration workflow using one or more public GitHub repositories.
-- [ ] Evaluate deployment options for a usable PatchPilot application.
+**Post-v0.1. Do not start until a v0.1 milestone needs it.**
+
+### GitHub client improvements
+
+- [ ] Consider retrying secondary rate-limit responses returned as HTTP 403.
+- [ ] Investigate abuse-detection responses and retry behavior.
+- [ ] Consider configurable API base URLs.
+- [ ] Revisit logging and observability.
+- [ ] Revisit whether `fetch_all_issues()` should use the page iterator internally.
+- [ ] Review other client improvements only when they support a concrete project requirement.
+
+### Caching improvements
+
+- [ ] Revisit cache behavior and configuration if real usage exposes a need.
+- [ ] Consider persistent caching only if the current TTL cache becomes insufficient.
+
+### Architecture improvements
+
+- [ ] Revisit multi-repository support.
+- [ ] Consider concurrent ingestion only if it becomes necessary.
+- [ ] Keep raw downloaded data separate from derived data such as embeddings and indexes.
+- [ ] Document architectural decisions as they are made.
+
+---
+
+## 6. LangGraph Investigation Workflow
+
+- [ ] Define the investigation state and its schema.
+- [ ] Build the workflow using LangGraph.
+- [ ] Implement nodes for:
+  - [ ] Issue loading and preprocessing.
+  - [ ] Classification.
+  - [ ] Retrieval.
+  - [ ] Confidence assessment.
+  - [ ] Retrieval expansion when confidence is low.
+  - [ ] Evidence synthesis.
+  - [ ] Report generation.
+  - [ ] Citation validation.
+- [ ] Define conditional edges and workflow transitions.
+- [ ] Handle missing data, retrieval failures, model failures, and invalid outputs.
+- [ ] Keep classification predictions distinct from retrieved evidence.
+- [ ] Test node behavior and end-to-end workflow execution.
+
+---
+
+## 7. Investigation Reports
+
+- [ ] Define a structured report schema.
+- [ ] Include the issue summary and predicted category.
+- [ ] Include classification confidence.
+- [ ] Include relevant retrieved issues and repository documentation.
+- [ ] Include evidence supporting the investigation.
+- [ ] Include traceable citations or source references.
+- [ ] Include the knowledge-base/index build date.
+- [ ] Validate that cited sources actually exist in the retrieved evidence.
+- [ ] Prevent unsupported claims from being presented as established facts.
+- [ ] Distinguish model-generated conclusions from directly supported evidence.
+- [ ] Test report structure, citation validity, and failure handling.
+
+---
+
+## 8. CLI
+
+- [ ] Implement an ingestion command.
+- [ ] Support repository selection and issue query parameters.
+- [ ] Support resuming incomplete ingestion.
+- [ ] Support refreshing snapshots with confirmation.
+- [ ] Implement an investigation command.
+- [ ] Allow users to identify the issue to investigate.
+- [ ] Display classification and investigation results.
+- [ ] Provide useful progress and error messages.
+- [ ] Ensure failed operations return an appropriate non-zero exit status.
+
+---
+
+## 9. Local LLM and Benchmarking
+
+### Local LLM
+
+- [ ] Select a local model that can run within available hardware constraints.
+- [ ] Integrate it into the investigation and report-generation workflow.
+- [ ] Evaluate output quality and reliability.
+- [ ] Document model requirements and setup.
+
+### Hosted-model benchmark
+
+- [ ] Select a hosted model for comparison.
+- [ ] Use the same investigation inputs and retrieved evidence where possible.
+- [ ] Compare factual grounding, citation validity, completeness, and usefulness.
+- [ ] Compare latency and cost.
+- [ ] Document the benchmark methodology and results.
+
+---
+
+## 10. Testing
+
+### GitHub client
+
+- [x] Test pagination and starting-page behavior.
+- [x] Test lazy fetching.
+- [x] Test eager argument validation.
+- [x] Test empty-page termination.
+- [x] Test invalid page response structures.
+- [x] Test preservation of already-received pages after network failure.
+- [x] Test preservation of already-received pages after HTTP failure.
+- [ ] Add a private JSON-decoding helper that converts malformed response JSON into `GitHubAPIError`, preserving the original decoding exception as the cause.
+- [ ] Use the helper in both `fetch_issue()` and `_iter_issue_pages()`.
+- [ ] Test malformed JSON handling in `fetch_issue()`.
+- [ ] Test malformed JSON handling in `_iter_issue_pages()`.
+- [ ] Test secondary rate-limit HTTP 403 retry behavior. **Post-v0.1**, alongside the corresponding client feature.
+
+### Storage
+
+- [x] Test atomic JSON writes and overwrites.
+- [x] Test temporary-file cleanup.
+- [x] Test preservation of existing data after write failures.
+- [x] Test Unicode handling.
+- [x] Test manifest validation and corruption handling.
+- [x] Test snapshot path and page filename validation.
+- [x] Test missing and corrupt pages.
+- [x] Test page listing and canonical filenames.
+- [x] Test temporary-file cleanup.
+- [x] Test page verification and iteration.
+- [x] Test guarded snapshot deletion.
+
+### Ingestion
+
+- [ ] Test fresh ingestion.
+- [ ] Test resuming an incomplete snapshot.
+- [ ] Test refusing mismatched query parameters.
+- [ ] Test detecting corrupt existing pages.
+- [ ] Test that page persistence happens before manifest progress is updated.
+- [ ] Test recovery after a crash between writing a page and saving the manifest, including overwriting the page on resume.
+- [ ] Test that an empty repository completes successfully with zero pages.
+- [ ] Test that a completed snapshot is not downloaded again without refresh.
+- [ ] Test refresh confirmation and the `--yes` bypass.
+- [ ] Test that an ingestion failure is recorded and propagated.
+- [ ] Test that a failure while saving error state does not hide the original exception.
+
+### Classification
+
+- [ ] Test dataset loading and predefined split usage.
+- [ ] Test dataset exploration outputs and data-quality checks.
+- [ ] Test for train/test duplicates and near-duplicates.
+- [ ] Test that training does not access test data.
+- [ ] Test individual classifiers and ensemble predictions.
+- [ ] Evaluate class-wise metrics and confusion patterns.
+- [ ] Test generalization to repositories outside the training dataset.
+
+### Retrieval
+
+- [ ] Test embedding generation and FAISS indexing.
+- [ ] Test index persistence and reload.
+- [ ] Test embedding model name and dimension validation.
+- [ ] Test that querying with a mismatched embedding model is rejected.
+- [ ] Test relevance and ranking behavior.
+- [ ] Test temporal holdout behavior.
+- [ ] Test exclusion of the investigated issue at query time.
+- [ ] Test exclusion of information created after the investigated issue.
+- [ ] Test that evaluation queries cannot retrieve themselves.
+- [ ] Test that future information cannot leak into evaluation.
+- [ ] Test low-confidence retrieval expansion.
+- [ ] Test source metadata and citation traceability.
+
+### LangGraph and reports
+
+- [ ] Test individual workflow nodes.
+- [ ] Test conditional transitions.
+- [ ] Test low-confidence routing.
+- [ ] Test failure handling.
+- [ ] Test end-to-end investigation.
+- [ ] Test report schema validation.
+- [ ] Test citation validation.
+- [ ] Test that unsupported claims are not presented as evidence-backed conclusions.
+
+---
+
+## 11. Documentation
+
+### README
+
+- [ ] Explain what PatchPilot does and the problem it addresses.
+- [ ] Document installation and environment setup.
+- [ ] Explain GitHub token configuration.
+- [ ] Document ingestion and investigation CLI usage.
+- [ ] Explain the architecture and workflow.
+- [ ] Explain the dataset and classification approach.
+- [ ] Explain embeddings, FAISS, and retrieval.
+- [ ] Explain LangGraph's role in the investigation workflow.
+- [ ] Document model setup and requirements.
+- [ ] Include evaluation methodology and results.
+- [ ] Include local-versus-hosted model benchmark results.
+- [ ] Document known limitations.
+
+### Known limitations for the README
+
+- [ ] `--refresh` uses delete-first behavior. If the refresh fails after deletion, the previous complete snapshot may be permanently lost.
+- [ ] Only one writer per repository snapshot is supported.
+- [ ] Only public GitHub.com repositories are supported; GitHub Enterprise Managed Users are not supported.
+- [ ] The knowledge base is built from snapshots. Reports should display the index build date.
+- [ ] Downloaded documentation represents the version available at download time, not necessarily the version that existed when an issue was created.
+- [ ] The classifier is trained on balanced data from other repositories, so real-world repository class distributions may differ.
+
+---
+
+## 12. Implementation Follow-ups
+
+- [ ] Revisit `fetch_all_issues()` after the ingestion orchestrator is implemented.
+- [ ] Preserve source metadata throughout downloading, indexing, retrieval, and report generation.
+- [ ] Keep raw snapshots separate from derived artifacts.
+- [ ] Document important implementation decisions and their trade-offs.
+- [ ] Prefer tests that verify observable behavior and failure modes, not implementation details.
+- [ ] Keep the v0.1 scope focused on a reliable end-to-end issue investigation workflow.
+
+---
+
+## 13. Explicitly Out of Scope
+
+Do not add these to v0.1 unless a concrete requirement makes them necessary:
+
+- Concurrent writers for the same repository snapshot.
+- Distributed ingestion.
+- Redis or other distributed caching infrastructure.
+- A separate relational database for raw issues.
+- GitHub Enterprise Managed Users support.
+- Production-scale deployment infrastructure.
+- Advanced multi-repository analytics.
+- Premature optimization for large-scale ingestion.

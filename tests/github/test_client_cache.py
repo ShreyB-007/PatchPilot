@@ -8,6 +8,11 @@ from patchpilot.github.client import GitHubClient
 from patchpilot.schemas import Issue
 
 
+@pytest.fixture
+def client():
+    return GitHubClient(token="fake-token")
+
+
 def make_issue(number: int, title: str = "Test issue") -> Issue:
     return Issue(
         title=title,
@@ -23,9 +28,7 @@ def make_issue(number: int, title: str = "Test issue") -> Issue:
     )
 
 
-def test_fetch_issue_uses_cache():
-    client = GitHubClient()
-
+def test_fetch_issue_uses_cache(client):
     issue = make_issue(100)
 
     response = Mock(spec=requests.Response)
@@ -37,8 +40,7 @@ def test_fetch_issue_uses_cache():
         client,
         "_make_request",
         return_value=response
-    ) as mock_requests:
-        
+    ) as mock_request:
         with patch(
             "patchpilot.github.client.issue_from_api",
             return_value = issue
@@ -51,11 +53,11 @@ def test_fetch_issue_uses_cache():
     assert first_result is not issue
     assert second_result is not issue
 
-    mock_requests.assert_called_once()
+    mock_request.assert_called_once()
 
 
 def test_fetch_issue_refreshes_expired_cache():
-    client = GitHubClient(cache_ttl=1)
+    client = GitHubClient(token="fake-token", cache_ttl=1)
 
     issue = make_issue(100)
 
@@ -89,9 +91,7 @@ def test_fetch_issue_refreshes_expired_cache():
     assert mock_request.call_count == 2
 
 
-def test_different_issues_use_separate_cache_entries():
-    client = GitHubClient()
-
+def test_different_issues_use_separate_cache_entries(client):
     issue_100 = make_issue(100, "Issue 100")
     issue_200 = make_issue(200, "Issue 200")
 
@@ -122,9 +122,7 @@ def test_different_issues_use_separate_cache_entries():
     assert mock_request.call_count == 2
 
 
-def test_different_repositories_use_separate_cache_entries():
-    client = GitHubClient()
-
+def test_different_repositories_use_separate_cache_entries(client):
     flask_issue = make_issue(100, "Flask issue")
     werkzeug_issue = make_issue(100, "Werkzeug issue")
 
@@ -155,9 +153,7 @@ def test_different_repositories_use_separate_cache_entries():
     assert mock_request.call_count == 2
 
 
-def test_invalidate_issue_removes_cached_entry():
-    client = GitHubClient()
-
+def test_invalidate_issue_removes_cached_entry(client):
     issue = Mock(spec=Issue)
     cache_key = ("pallets", "flask", 100)
 
@@ -168,9 +164,7 @@ def test_invalidate_issue_removes_cached_entry():
     assert client.cache.get(cache_key) is None
 
 
-def test_invalidated_issue_is_fetched_again():
-    client = GitHubClient()
-
+def test_invalidated_issue_is_fetched_again(client):
     first_issue = make_issue(100, "First version")
     second_issue = make_issue(100, "Second version")
 
@@ -204,9 +198,7 @@ def test_invalidated_issue_is_fetched_again():
     assert mock_request.call_count == 2
 
 
-def test_clear_cache_removes_all_entries():
-    client = GitHubClient()
-
+def test_clear_cache_removes_all_entries(client):
     client.cache.set(("pallets", "flask", 100), Mock(spec=Issue))
     client.cache.set(("pallets", "werkzeug", 200), Mock(spec=Issue))
 
@@ -216,19 +208,17 @@ def test_clear_cache_removes_all_entries():
     assert client.cache.get(("pallets", "werkzeug", 200)) is None
 
 
-def test_client_uses_default_cache_maxsize():
-    client = GitHubClient()
-
+def test_client_uses_default_cache_maxsize(client):
     assert client.cache.maxsize == 1000
 
 
 def test_client_rejects_invalid_cache_maxsize():
     with pytest.raises(ValueError):
-        GitHubClient(cache_maxsize=0)
+        GitHubClient(token="fake-token", cache_maxsize=0)
 
 
 def test_accepts_custom_cache_maxsize():
-    client = GitHubClient(cache_maxsize=2)
+    client = GitHubClient(token="fake-token", cache_maxsize=2)
 
     client.cache.set(("pallets", "flask", 100), "A")
     client.cache.set(("pallets", "flask", 200), "B")
@@ -239,9 +229,7 @@ def test_accepts_custom_cache_maxsize():
     assert client.cache.get(("pallets", "flask", 300)) == "C"
 
 
-def test_modifying_returned_issue_does_not_modify_cached_issue():
-    client = GitHubClient()
-
+def test_modifying_returned_issue_does_not_modify_cached_issue(client):
     issue = make_issue(100)
 
     response = Mock(spec=requests.Response)

@@ -1,14 +1,16 @@
 import logging
+import math
 import os
 import time
-import math
+from collections.abc import Iterator
 from datetime import datetime
 
 import requests
 
+from patchpilot.github.cache import TTLCache
 from patchpilot.github.parsing import issue_from_api, is_pull_request
 from patchpilot.schemas import Issue, IssueFetchResult
-from patchpilot.github.cache import TTLCache
+
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +95,45 @@ class GitHubClient:
 
         self.session.headers.update(headers)
 
+
+    # Validating all listing arguments
+    @staticmethod
+    def _validate_listing_args(
+        state: str,
+        sort: str,
+        direction: str,
+        per_page: int,
+        since: str | None,
+    ) -> None:
+        if state not in ("open", "closed", "all"):
+            raise ValueError("state must be 'open', 'closed', or 'all'.")
+
+        if sort not in ("created", "updated", "comments"):
+            raise ValueError("sort must be 'created', 'updated', or 'comments'.")
+
+        if direction not in ("asc", "desc"):
+            raise ValueError("direction must be 'asc' or 'desc'.")
+
+        if type(per_page) is not int:
+            raise TypeError("per_page must be an integer.")
+
+        if not 1 <= per_page <= 100:
+            raise ValueError("per_page must be between 1 and 100.")
+
+        if since is not None:
+            if not isinstance(since, str):
+                raise TypeError("since must be a string.")
+
+            try:
+                parsed_since = datetime.fromisoformat(
+                    since.replace("Z", "+00:00")
+                )
+            except ValueError:
+                raise ValueError("since must be a valid ISO 8601 timestamp.")
+
+            if parsed_since.tzinfo is None or parsed_since.utcoffset() is None:
+                raise ValueError("since must include timezone information.")
+        
 
     # Delay based on Retry-After from GitHub
     def _get_retry_delay(self, response, retry_number: int) -> float:
@@ -278,7 +319,43 @@ class GitHubClient:
         raise GitHubNetworkError(
             "GitHub request failed after exhausting all retry attempts."
         )
-                
+
+
+    # Pagination loop
+    def _iter_issue_pages(
+            self,
+            url: str,
+            params: dict[str, str | int] | None,
+            start_page: int
+    ) -> Iterator[tuple[int, list[dict]]]:
+
+        page_number = start_page
+
+        while url:
+            response = self._make_request(url, params=params)
+            self._handle_response(response)
+
+            raw_issues = response.json()
+
+            if not isinstance(raw_issues, list):
+                raise GitHubAPIError(
+                    "GitHub returned an invalid issue page. Expected a list."
+                )
+
+            if not raw_issues:
+                break
+
+            yield page_number, raw_issues
+
+            next_page = response.links.get("next")
+
+            if not next_page:
+                break
+
+            url = next_page["url"]
+
+            page_number += 1
+            params = None
 
 
     # Fetching a single issue
@@ -331,6 +408,46 @@ class GitHubClient:
         )
 
 
+    # Fetching issues one page at a time
+    def iter_issue_pages(
+        self,
+        owner: str,
+        repo: str,
+        *,
+        state: str = "all",
+        sort: str = "created",
+        direction: str = "asc",
+        since: str | None = None,
+        per_page: int = 100,
+        start_page: int = 1,
+    ) -> Iterator[tuple[int, list[dict]]]:
+
+        # Validate listing arguments
+        self._validate_listing_args(state, sort, direction, per_page, since)
+
+        # Validate starting page
+        if type(start_page) is not int:
+            raise TypeError("start_page must be an integer.")
+
+        if start_page < 1:
+            raise ValueError("start_page must be greater than or equal to 1.")
+
+        url = f"https://api.github.com/repos/{owner}/{repo}/issues"
+
+        params = {
+            "state": state,
+            "sort": sort,
+            "direction": direction,
+            "per_page": per_page,
+            "page": start_page
+        }
+
+        if since is not None:
+            params["since"] = since
+
+        return self._iter_issue_pages(url, params, start_page)
+
+
     # Fetching all issues at once
     def fetch_all_issues(
             self,
@@ -351,39 +468,7 @@ class GitHubClient:
         url = f"https://api.github.com/repos/{owner}/{repo}/issues"
 
         # Input Validation
-        if state not in ("open", "closed", "all"):
-            raise ValueError("state must be 'open', 'closed', or 'all'.")
-
-        if sort not in ("created", "updated", "comments"):
-            raise ValueError("sort must be 'created', 'updated', or 'comments'.")
-
-        if direction not in ("asc", "desc"):
-            raise ValueError("direction must be 'asc' or 'desc'.")
-
-        if type(per_page) is not int:
-            raise TypeError("per_page must be an integer.")
-
-        if not 1 <= per_page <= 100:
-            raise ValueError("per_page must be between 1 and 100.")
-
-        if labels is not None:
-            if not isinstance(labels, list):
-                raise TypeError("labels must be a list of strings.")
-
-            if not all(isinstance(label, str) for label in labels):
-                raise TypeError("labels must contain only strings.")
-
-        if since is not None:
-            if not isinstance(since, str):
-                raise TypeError("since must be a string.")
-
-            try:
-                parsed_since = datetime.fromisoformat(since.replace("Z", "+00:00"))
-            except ValueError:
-                raise ValueError("since must be a valid ISO 8601 timestamp.")
-
-            if parsed_since.tzinfo is None or parsed_since.utcoffset() is None:
-                raise ValueError("since must include timezone information.")
+        self._validate_listing_args(state, sort, direction, per_page, since)
 
         params = {
             "state": state,
@@ -393,6 +478,12 @@ class GitHubClient:
         }
 
         if labels is not None:
+            if not isinstance(labels, list):
+                raise TypeError("labels must be a list of strings")
+
+            if not all(isinstance(label, str) for label in labels):
+                raise TypeError("labels must contain only strings")
+            
             params["labels"] = ",".join(labels)
 
         if creator is not None:
@@ -433,7 +524,7 @@ class GitHubClient:
         )
 
 
-    # Invalidation a specific issue from the cache
+    # Invalidation of a specific issue from the cache
     def invalidate_issue(self, owner: str, repo: str, issue_number: int):
         cache_key = (owner.lower(), repo.lower(), issue_number)
         self.cache.delete(cache_key)

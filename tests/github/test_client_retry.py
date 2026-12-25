@@ -10,16 +10,19 @@ from patchpilot.github.client import (
 )
 
 
-def test_calculate_backoff_uses_default_factor():
-    client = GitHubClient()
+@pytest.fixture
+def client():
+    return GitHubClient(token="fake-token")
 
+
+def test_calculate_backoff_uses_default_factor(client):
     assert client._calculate_backoff(1) == 1
     assert client._calculate_backoff(2) == 2
     assert client._calculate_backoff(3) == 4
 
 
 def test_calculate_backoff_uses_custom_factor():
-    client = GitHubClient(backoff_factor=2)
+    client = GitHubClient(token="fake-token", backoff_factor=2)
 
     assert client._calculate_backoff(1) == 2
     assert client._calculate_backoff(2) == 4
@@ -27,7 +30,7 @@ def test_calculate_backoff_uses_custom_factor():
 
 
 def test_calculate_backoff_supports_fractional_factor():
-    client = GitHubClient(backoff_factor=0.5)
+    client = GitHubClient(token="fake-token", backoff_factor=0.5)
 
     assert client._calculate_backoff(1) == 0.5
     assert client._calculate_backoff(2) == 1
@@ -35,7 +38,7 @@ def test_calculate_backoff_supports_fractional_factor():
 
 
 def test_make_request_retries_on_500():
-    client = GitHubClient(max_retries=2)
+    client = GitHubClient(token="fake-token", max_retries=2)
 
     responses = [
         Mock(status_code=500, headers={}),
@@ -53,7 +56,7 @@ def test_make_request_retries_on_500():
 
 
 def test_make_request_retries_on_503():
-    client = GitHubClient(max_retries=1)
+    client = GitHubClient(token="fake-token", max_retries=1)
 
     responses = [
         Mock(status_code=503, headers={}),
@@ -70,7 +73,7 @@ def test_make_request_retries_on_503():
 
 
 def test_make_request_stops_after_max_retries():
-    client = GitHubClient(max_retries=2)
+    client = GitHubClient(token="fake-token", max_retries=2)
 
     responses = [
         Mock(status_code=500, headers={}),
@@ -88,7 +91,7 @@ def test_make_request_stops_after_max_retries():
 
 
 def test_make_request_does_not_retry_4xx():
-    client = GitHubClient(max_retries=3)
+    client = GitHubClient(token="fake-token", max_retries=3)
 
     response_404 = Mock(status_code=404)
 
@@ -102,7 +105,7 @@ def test_make_request_does_not_retry_4xx():
 
 
 def test_make_request_returns_success_after_retry():
-    client = GitHubClient(max_retries=3)
+    client = GitHubClient(token="fake-token", max_retries=3)
 
     responses = [
         Mock(status_code=500, headers={}),
@@ -120,7 +123,7 @@ def test_make_request_returns_success_after_retry():
 
 
 def test_make_request_retries_after_timeout():
-    client = GitHubClient(max_retries=2)
+    client = GitHubClient(token="fake-token", max_retries=2)
 
     responses = [
         requests.exceptions.Timeout(),
@@ -137,7 +140,7 @@ def test_make_request_retries_after_timeout():
 
 
 def test_make_request_retries_after_connection_error():
-    client = GitHubClient(max_retries=2)
+    client = GitHubClient(token="fake-token", max_retries=2)
 
     responses = [
         requests.exceptions.ConnectionError(),
@@ -154,7 +157,7 @@ def test_make_request_retries_after_connection_error():
 
 
 def test_make_request_raises_timeout_after_max_retries():
-    client = GitHubClient(max_retries=2)
+    client = GitHubClient(token="fake-token", max_retries=2)
 
     with patch.object(
         client.session,
@@ -171,7 +174,7 @@ def test_make_request_raises_timeout_after_max_retries():
 
 
 def test_make_request_raises_connection_error_after_max_retries():
-    client = GitHubClient(max_retries=2)
+    client = GitHubClient(token="fake-token", max_retries=2)
 
     with patch.object(
         client.session,
@@ -187,9 +190,7 @@ def test_make_request_raises_connection_error_after_max_retries():
     assert mock_sleep.call_count == 2
 
 
-def test_get_retry_delay_uses_retry_after():
-    client = GitHubClient()
-
+def test_get_retry_delay_uses_retry_after(client):
     response = Mock()
     response.headers = {"Retry-After": "30"}
 
@@ -198,9 +199,7 @@ def test_get_retry_delay_uses_retry_after():
     assert delay == 30.0
 
 
-def test_get_retry_delay_supports_fractional_seconds():
-    client = GitHubClient()
-
+def test_get_retry_delay_supports_fractional_seconds(client):
     response = Mock()
     response.headers = {"Retry-After": "2.5"}
 
@@ -210,7 +209,7 @@ def test_get_retry_delay_supports_fractional_seconds():
 
 
 def test_get_retry_delay_falls_back_when_header_missing():
-    client = GitHubClient(backoff_factor=2)
+    client = GitHubClient(token="fake-token", backoff_factor=2)
 
     response = Mock()
     response.headers = {}
@@ -221,7 +220,7 @@ def test_get_retry_delay_falls_back_when_header_missing():
 
 
 def test_get_retry_delay_falls_back_when_header_invalid():
-    client = GitHubClient(backoff_factor=2)
+    client = GitHubClient(token="fake-token", backoff_factor=2)
 
     response = Mock()
     response.headers = {"Retry-After": "invalid"}
@@ -232,7 +231,7 @@ def test_get_retry_delay_falls_back_when_header_invalid():
 
 
 def test_make_request_respects_retry_after_on_503():
-    client = GitHubClient(max_retries=1)
+    client = GitHubClient(token="fake-token", max_retries=1)
 
     response_503 = Mock(status_code=503)
     response_503.headers = {"Retry-After": "5"}
@@ -253,7 +252,7 @@ def test_make_request_respects_retry_after_on_503():
 
 
 def test_make_request_retries_on_429():
-    client = GitHubClient(max_retries=1)
+    client = GitHubClient(token="fake-token", max_retries=1)
 
     response_429 = Mock(status_code=429)
     response_429.headers = {"Retry-After": "10"}
@@ -274,7 +273,7 @@ def test_make_request_retries_on_429():
 
 
 def test_get_retry_delay_accepts_delay_within_limit():
-    client = GitHubClient(max_retry_after=60)
+    client = GitHubClient(token="fake-token", max_retry_after=60)
 
     response = Mock()
     response.headers = {"Retry-After": "30"}
@@ -283,7 +282,7 @@ def test_get_retry_delay_accepts_delay_within_limit():
 
 
 def test_get_retry_delay_rejects_delay_exceeding_limit():
-    client = GitHubClient(max_retry_after=60)
+    client = GitHubClient(token="fake-token", max_retry_after=60)
 
     response = Mock()
     response.headers = {"Retry-After": "120"}
@@ -293,7 +292,7 @@ def test_get_retry_delay_rejects_delay_exceeding_limit():
 
 
 def test_get_retry_delay_accepts_delay_at_limit():
-    client = GitHubClient(max_retry_after=60)
+    client = GitHubClient(token="fake-token", max_retry_after=60)
 
     response = Mock()
     response.headers = {"Retry-After": "60"}
@@ -302,7 +301,7 @@ def test_get_retry_delay_accepts_delay_at_limit():
 
 
 def test_get_retry_delay_respects_custom_limit():
-    client = GitHubClient(max_retry_after=120)
+    client = GitHubClient(token="fake-token", max_retry_after=120)
 
     response = Mock()
     response.headers = {"Retry-After": "100"}
@@ -311,7 +310,7 @@ def test_get_retry_delay_respects_custom_limit():
 
 
 def test_make_request_does_not_retry_when_primary_rate_limit_is_exhausted():
-    client = GitHubClient(max_retries=3)
+    client = GitHubClient(token="fake-token", max_retries=3)
 
     response = Mock(
         status_code=429,
