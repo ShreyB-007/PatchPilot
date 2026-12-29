@@ -26,7 +26,7 @@ PatchPilot should:
 |---|---|
 | GitHub API client | Complete |
 | Raw snapshot storage | Complete |
-| Resumable issue ingestion | In progress |
+| Resumable issue ingestion | Complete |
 | Knowledge source collection | Planned |
 | NLBSE dataset exploration and loading | Planned |
 | Retrieval index: embeddings + FAISS | Planned |
@@ -76,7 +76,6 @@ PatchPilot should:
 - [x] Detect corrupt snapshots and invalid page structures.
 - [x] Implement manifest models and validation.
 - [x] Revalidate manifests at the save boundary.
-- [x] Implement temporary-file cleanup.
 - [x] Implement page verification and iteration.
 - [x] Implement guarded snapshot deletion.
 - [x] Test storage failure behavior and recovery-related edge cases.
@@ -89,20 +88,26 @@ PatchPilot should:
 
 #### Issue snapshots
 
-- [ ] Implement the issue ingestion orchestrator.
-- [ ] Clean up orphaned temporary files before resuming ingestion.
-- [ ] Create a new in-progress manifest when no manifest exists.
-- [ ] Resume from `last_completed_page + 1` when an incomplete snapshot exists.
-- [ ] Refuse to resume when the requested repository or query parameters differ from the existing manifest.
-- [ ] Verify pages already recorded in the manifest before continuing.
-- [ ] Persist each page successfully before updating the manifest progress. **The page must be written first, then the manifest updated. Never reverse this order.**
-- [ ] Mark the manifest complete only after the iterator finishes successfully.
-- [ ] Record ingestion errors in the manifest and re-raise the original exception.
-- [ ] Ensure an error while saving failure state does not mask the original ingestion exception.
-- [ ] Implement `--refresh` as a delete-first operation.
-- [ ] Require confirmation before deleting an existing complete snapshot, with `--yes` available to bypass confirmation.
-- [ ] Handle an empty repository as a successful ingestion with zero pages.
-- [ ] Ensure a crash after a page is written but before the manifest is saved is recoverable: resume by fetching and overwriting that page, then updating the manifest.
+- [x] Implement the issue ingestion orchestrator.
+- [x] Clean up orphaned temporary files before resuming ingestion.
+- [x] Create a new in-progress manifest when no manifest exists.
+- [x] Resume from `last_completed_page + 1` when an incomplete snapshot exists.
+- [x] Refuse to resume when the requested repository or query parameters differ from the existing manifest.
+- [x] Verify pages already recorded in the manifest before continuing.
+- [x] Persist each page successfully before updating the manifest progress. **The page must be written first, then the manifest updated. Never reverse this order.**
+- [x] Mark the manifest complete only after the iterator finishes successfully.
+- [x] Record ingestion errors in the manifest and re-raise the original exception.
+- [x] Ensure an error while saving failure state does not mask the original ingestion exception.
+- [x] Implement `--refresh` behavior as a delete-first operation.
+- [x] Require explicit confirmation before deleting an existing complete snapshot.
+- [x] Support an explicit confirmation bypass through the orchestrator's `refresh_confirmed` argument.
+- [x] Handle an empty repository as a successful ingestion with zero pages.
+- [x] Ensure a crash after a page is written but before the manifest is saved is recoverable: resume by fetching and overwriting that page, then updating the manifest.
+- [x] Clear a previously recorded `last_error` when a new ingestion attempt successfully resumes.
+- [x] Preserve the last successfully checkpointed page when ingestion is interrupted by a process-control exception.
+
+**Remaining interface work:**
+- [ ] Implement CLI confirmation handling and the `--yes` flag.
 
 #### Additional knowledge sources
 
@@ -288,10 +293,10 @@ PatchPilot should:
 - [x] Test invalid page response structures.
 - [x] Test preservation of already-received pages after network failure.
 - [x] Test preservation of already-received pages after HTTP failure.
-- [ ] Add a private JSON-decoding helper that converts malformed response JSON into `GitHubAPIError`, preserving the original decoding exception as the cause.
-- [ ] Use the helper in both `fetch_issue()` and `_iter_issue_pages()`.
-- [ ] Test malformed JSON handling in `fetch_issue()`.
-- [ ] Test malformed JSON handling in `_iter_issue_pages()`.
+- [x] Implement a shared JSON-decoding helper that converts malformed response JSON into `GitHubAPIError`, preserving the original decoding exception as the cause.
+- [x] Use the helper in both `fetch_issue()` and `_iter_issue_pages()`.
+- [x] Test malformed JSON handling in `fetch_issue()`.
+- [x] Test malformed JSON handling in `_iter_issue_pages()`.
 - [ ] Test secondary rate-limit HTTP 403 retry behavior. **Post-v0.1**, alongside the corresponding client feature.
 
 ### Storage
@@ -310,17 +315,20 @@ PatchPilot should:
 
 ### Ingestion
 
-- [ ] Test fresh ingestion.
-- [ ] Test resuming an incomplete snapshot.
-- [ ] Test refusing mismatched query parameters.
-- [ ] Test detecting corrupt existing pages.
-- [ ] Test that page persistence happens before manifest progress is updated.
-- [ ] Test recovery after a crash between writing a page and saving the manifest, including overwriting the page on resume.
-- [ ] Test that an empty repository completes successfully with zero pages.
-- [ ] Test that a completed snapshot is not downloaded again without refresh.
-- [ ] Test refresh confirmation and the `--yes` bypass.
-- [ ] Test that an ingestion failure is recorded and propagated.
-- [ ] Test that a failure while saving error state does not hide the original exception.
+- [x] Test fresh ingestion.
+- [x] Test resuming an incomplete snapshot.
+- [x] Test refusing mismatched query parameters.
+- [x] Test detecting corrupt existing pages.
+- [x] Test that page persistence happens before manifest progress is updated.
+- [x] Test recovery after a crash between writing a page and saving the manifest, including overwriting the page on resume.
+- [x] Test that an empty repository completes successfully with zero pages.
+- [x] Test that a completed snapshot is not downloaded again without refresh.
+- [x] Test refresh confirmation and the confirmed refresh bypass.
+- [x] Test that an ingestion failure is recorded and propagated.
+- [x] Test that a failure while saving error state does not hide the original exception.
+- [x] Test recovery when a previous ingestion error exists.
+- [x] Test interruption through process-control exceptions and preservation of the last successful checkpoint.
+- [x] Test that an unexpected page number is rejected.
 
 ### Classification
 

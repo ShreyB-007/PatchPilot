@@ -6,7 +6,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from patchpilot.storage.atomic import write_json_atomic
-from patchpilot.storage.errors import SnapshotCorruptError
+from patchpilot.storage.manifest import MANIFEST_FILENAME
+from patchpilot.storage.errors import (
+    SnapshotCorruptError,
+    UnsafeSnapshotDeletionError
+)
 
 
 logger = logging.getLogger(__name__)
@@ -217,19 +221,34 @@ def iter_pages(
 
 # Deleting an existing snapshot directory after validating its identity.
 def delete_snapshot(root: Path, owner: str, repo: str) -> bool:
-    path = snapshot_path(root, owner, repo)
+    snapshot_dir = snapshot_path(root, owner, repo)
 
-    if not path.is_dir():
+    if not snapshot_dir.exists():
         return False
 
-    manifest_exists = (path / "manifest.json").is_file()
-    pages_exists = (path/ "pages").is_dir()
-
-    if not manifest_exists and not pages_exists:
-        raise ValueError(
-            f"Refusing to delete directory that does not look like "
-            f"a PatchPilot snapshot: {path}"
+    if not snapshot_dir.is_dir():
+        raise UnsafeSnapshotDeletionError(
+            f"Snapshot path is not a directory: {snapshot_dir}"
         )
 
-    shutil.rmtree(path)
+    entries = list(snapshot_dir.iterdir())
+
+    has_manifest = (snapshot_dir / MANIFEST_FILENAME).is_file()
+    has_pages = (snapshot_dir / "pages").is_dir()
+
+    contains_only_temporary_files = all(
+        entry.is_file() and entry.suffix == ".tmp"
+        for entry in entries
+    )
+
+    if not (
+        has_manifest
+        or has_pages
+        or contains_only_temporary_files
+    ):
+        raise UnsafeSnapshotDeletionError(
+            f"Refusing to delete unrecognized directory: {snapshot_dir}"
+        )
+
+    shutil.rmtree(snapshot_dir)
     return True

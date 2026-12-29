@@ -3,7 +3,10 @@ import logging
 
 import pytest
 
-from patchpilot.storage.errors import SnapshotCorruptError
+from patchpilot.storage.errors import (
+    SnapshotCorruptError,
+    UnsafeSnapshotDeletionError
+)
 from patchpilot.storage.snapshots import (
     snapshot_path,
     page_path,
@@ -454,8 +457,8 @@ def test_delete_snapshot_refuses_unrecognized_directory(tmp_path):
     important_file.write_text("Do not delete me")
 
     with pytest.raises(
-        ValueError,
-        match="does not look like a PatchPilot snapshot",
+        UnsafeSnapshotDeletionError,
+        match="Refusing to delete unrecognized directory:",
     ):
         delete_snapshot(tmp_path, "pallets", "flask")
 
@@ -491,3 +494,41 @@ def test_delete_snapshot_rejects_invalid_names(tmp_path):
 
     assert unrelated_directory.exists()
     assert (unrelated_directory / "data.txt").exists()
+
+
+def test_delete_snapshot_removes_empty_directory(tmp_path):
+    snapshot_dir = tmp_path / "pallets__flask"
+    snapshot_dir.mkdir()
+
+    result = delete_snapshot(tmp_path, "pallets", "flask")
+
+    assert result is True
+    assert not snapshot_dir.exists()
+
+
+def test_delete_snapshot_removes_directory_with_only_temp_files(tmp_path):
+    snapshot_dir = tmp_path / "pallets__flask"
+    snapshot_dir.mkdir()
+
+    (snapshot_dir / "tmp_manifest.tmp").write_text("incomplete")
+    (snapshot_dir / "tmp_page.tmp").write_text("incomplete")
+
+    result = delete_snapshot(tmp_path, "pallets", "flask")
+
+    assert result is True
+    assert not snapshot_dir.exists()
+
+
+def test_delete_snapshot_refuses_directory_with_unrecognized_contents(
+    tmp_path
+):
+    snapshot_dir = tmp_path / "pallets__flask"
+    snapshot_dir.mkdir()
+
+    (snapshot_dir / "important.txt").write_text("Do not delete")
+
+    with pytest.raises(UnsafeSnapshotDeletionError):
+        delete_snapshot(tmp_path, "pallets", "flask")
+
+    assert snapshot_dir.exists()
+    assert (snapshot_dir / "important.txt").exists()

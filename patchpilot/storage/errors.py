@@ -7,3 +7,12 @@ class ManifestCorruptError(StorageError):
 
 class SnapshotCorruptError(StorageError):
     pass
+
+class SnapshotMismatchError(StorageError):
+    pass
+
+class RefreshConfirmationRequiredError(StorageError):
+    pass
+
+class UnsafeSnapshotDeletionError(StorageError):
+    pass
